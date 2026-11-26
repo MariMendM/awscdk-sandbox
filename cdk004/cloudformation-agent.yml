@@ -231,6 +231,7 @@ Resources:
         BEDROCK_MODEL_ID: !FindInMap [Constants, Bedrock, FoundationalModelID] #Used within strands agent python code
         AGENTCORE_MEMORY_ID: !GetAtt BedrockAgentMemory.MemoryId  #Used within strands agent python code
         OTEL_SERVICE_NAME: !Sub ${EnvironmentName}_${AgentName} #Sets the service name attribute displayed in CloudWatch GenAI Observability dashboards
+        OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED: "false" #Forcing deprecated opentelemetry-sdk handler inactive to not override dockerfile config
       LifecycleConfiguration:
         IdleRuntimeSessionTimeout: 300 #5 minutes
         MaxLifetime: 900 #15 minutes

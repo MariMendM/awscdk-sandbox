@@ -4,7 +4,7 @@
 
 ## Key words
 
-**CodePipeline** (Code source from S3 + CodeBuild + Deploy target to CloudFormation) :black_small_square: **S3** (Bucket) :black_small_square: **ECR** :black_small_square: **KMS** (Key) :black_small_square: **Bedrock** (Runtime, Memory, Endpoint, models) :black_small_square: **Sagemaker AI** (Jupiter Notebook) :black_small_square: **IAM** (Roles, Policies) :black_small_square: **Docker** (dockerfile) :black_small_square: **Ollama** (local testing) :black_small_square: **CloudFormation** (Interface, Parameters, Resources, Outputs, Mappings) :black_small_square: **Strands** (Agent, FileSessionManager) :black_small_square: **Python**
+**CodePipeline** (Code source from S3 + CodeBuild + Deploy target to CloudFormation) :black_small_square: **S3** (Bucket) :black_small_square: **ECR** (Repo, Lifecycle) :black_small_square: **KMS** (Key) :black_small_square: **Bedrock** (Runtime, Memory, Endpoint, models) :black_small_square: **Sagemaker AI** (Jupiter Notebook) :black_small_square: **IAM** (Roles, Policies) :black_small_square: **Docker** (dockerfile) :black_small_square: **Ollama** (local testing) :black_small_square: **CloudFormation** (Interface, Parameters, Resources, Outputs, Mappings) :black_small_square: **Strands** (Agent, FileSessionManager) :black_small_square: **Python**
 
 ## Content
 
@@ -27,7 +27,7 @@ The main purpose of this demo is to have a Strands Agent built and deployed to A
 
 <p align="center"><img src="documents/architecture-diagram-summary.png" width="60%" height="60%"></p>
 
-The Strands Agent acts as a "Queen music historian assistant", built over the 'Amazon Nova 2 Lite' as foundational model, and powered by datasets and custom tools generated with Gemini over requirements of what the agent should be able to answer. Two version are provided, with and without memory. Code is provided in Python.
+The Strands Agent acts as a "Queen music historian assistant", built over the 'Amazon Nova 2 Lite' as foundational model, and powered by datasets and custom tools generated with Gemini over requirements of what the agent should be able to answer. The agent includes a structured log class to provide CloudWatch with messages that can be further used with Log Insights. Two version are provided, with and without memory. Code is provided in Python.
 
 > <details><summary>Expand for Agent diagram!</summary><img src="documents/architecture-agent-diagram.png"></details>
 
@@ -74,7 +74,8 @@ The Strands Agent acts as a "Queen music historian assistant", built over the 'A
     * post build: tags and pushes the built image, creating the 'imageDetail' file required for the CodePipeline Deploy stage
     * artifacts: exposes the 'imageDetail' and 'cloudformation-agent' (passed forward from the source) as artifacts for CodePipeline's next stage
 * **agentcore/**
-  * **runtime/**: the version of the Strands Agent _without_ memory
+  * **runtime/**: the version of the Strands Agent <ins>without</ins> memory
+    * **custom_cloudwatch_logger.py**: structured logger class created with Gemini over python's logging library, to ensure structured logging for CloudWatch (allowing further usage of CloudWatch Log Insights)
     * **dockerfile**: builds the agent's docker image to be stored in ECR
     * **queen_catalog.csv**: CSV file generated with Gemini, containing Queen's catalogue with information like albums, songs, writers, singers, years and genres, to serve as source information for the agent's Strands tools
     * **requirements.txt**: python dependencies
@@ -85,7 +86,7 @@ The Strands Agent acts as a "Queen music historian assistant", built over the 'A
   * **manual_tests**:
     * **setup_python_env.sh**: script to create the python environment
     * **test_requirements.txt**: python dependencies
-    * **test_runtime.py**: python code to be manually executed to test the classes QueenAgent/QueenCatalogTools; this file tests the classes for the agent _without_ memory (no AWS deployment required, only Ollama locally installed); more details [here](agentcore/README.md)
+    * **test_runtime.py**: python code to be manually executed to test the classes QueenAgent/QueenCatalogTools; this file tests the classes for the agent <ins>without</ins> memory (no AWS deployment required, only Ollama locally installed); more details [here](agentcore/README.md)
 
 
 ## Preparing the environment
@@ -159,8 +160,12 @@ Instructions for manual testing of the Strands Agent classes can be found in [Ag
     * TODO!
     * Logs and observability are turned on for the Agent. (TODO here...) 
 
-Payload for testing agent _without_memory:
+Payload for testing agent <ins>without</ins> memory:
 ```{"prompt": "Type prompt here"}```
+
+Payload for testing agent <ins>with</ins> memory:
+```{"prompt": "Type prompt here", "sessionArguments": {"actor_id": "user-123", "session_id": "s-00001111222233334444555566667777"} }```
+TODO! CHECK!
 
 Prompt suggestions:
  * "List all songs written by John Deacon"
@@ -170,7 +175,7 @@ Prompt suggestions:
  * "Who wrote the most songs in the catalogue in the 80's?"
  * "Find all songs sung by Brian May"
  * "List all singers that are not members of the band"
-
+TODO! Change display, maybe code? maybe indentation?
 
 ## Cleaning up
 
@@ -181,4 +186,4 @@ Prompt suggestions:
 
 Note: ECR and Bucket are protected by deletion policy 'RetainExceptOnCreate'. If the stack fails during creation, they will get deleted, but both will need manual deletion once used.
 
-Note: All resources created by the stacks have an 'Environment' tag applied with the name specified in the CloudFormation's Input Parameter, having names that also include this same value. AWS Resource Explorer can be used to check for resources that need manual exclusion.
+:bulb: TIP! All resources created by the stacks have an 'Environment' tag applied with the name specified in the CloudFormation's Input Parameter, having names that also include this same value. AWS Resource Explorer can be used to check for resources that need manual exclusion.

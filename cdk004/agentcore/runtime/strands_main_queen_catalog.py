@@ -6,10 +6,12 @@
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 from strands_tools_queen_catalog import QueenCatalogTools
 from strands_agent_queen_catalog import QueenAgent
+from custom_cloudwatch_logger import CustomCloudWatchLogger
+import traceback
 import logging
 import os
 
-logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+logger = CustomCloudWatchLogger(name=__name__, default_fields={"agent_name": "queen_catalog_agent"})
 
 #Initializing the agentcore app
 app = BedrockAgentCoreApp()
@@ -27,10 +29,11 @@ queen_agent = QueenAgent(
 #Informing entrypoint for the AgentCore runtime to call /invocations
 @app.entrypoint
 def strands_agent_bedrock(payload):
-    # user_input = payload.get("prompt")
-    # response = agent(user_input)
-    # return response.message['content'][0]['text']
-    return queen_agent.invoke(payload)
+    try:
+        return queen_agent.invoke(payload)
+    except Exception as e:
+        logger.error("Problem invoking agent", error=str(e), exc_info=True)
+        raise
 
 #Giving AgentCore Runtime the control to run the app
 if __name__ == "__main__":

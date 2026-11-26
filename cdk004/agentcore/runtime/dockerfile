@@ -36,4 +36,4 @@ COPY . .
 
 # Use the full module path
 # Launch Python agent code wrapped inside opentelemetry-instrument (enable telemetry tracing without requiring manual instrumentation code)
-CMD ["opentelemetry-instrument", "python", "-m", "strands_agent_queen_catalog"]
+CMD ["opentelemetry-instrument", "python", "-m", "strands_main_queen_catalog"]

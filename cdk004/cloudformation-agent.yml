@@ -32,6 +32,15 @@ Parameters:
     Type: String
 
 #----------------------------------------------------------------------
+#Mapping of constants
+#----------------------------------------------------------------------
+Mappings:
+  Constants:
+    Bedrock:
+      MemorySemanticFactsNamespace: /users/{actorId}/facts #Exactly same in the strands_agent_queen_catalog
+      FoundationalModelID: global.amazon.nova-2-lite-v1:0
+
+#----------------------------------------------------------------------
 #Resources definition
 #----------------------------------------------------------------------
 Resources:
@@ -51,31 +60,32 @@ Resources:
             StringEquals:
               aws:SourceAccount: !Sub ${AWS::AccountId}
             ArnLike:
+              #Exactly same name configured inside BedrockAgentMemory
               aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:memory/${EnvironmentName}_agentMemory*
           Effect: Allow
           Principal:
             Service: bedrock-agentcore.amazonaws.com
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   BedrockAgentMemory:
     Type: AWS::BedrockAgentCore::Memory
     DependsOn:
       - BedrockAgentMemoryIAMServiceRole
     Properties:
-      EventExpiryDuration: 30
-      Name: !Sub ${EnvironmentName}_agentMemory #Always exactly same name configured inside BedrockAgentMemoryIAMServiceRole
+      Name: !Sub ${EnvironmentName}_agentMemory #Exactly same name configured inside BedrockAgentMemoryIAMServiceRole
       MemoryExecutionRoleArn: !GetAtt BedrockAgentMemoryIAMServiceRole.Arn
-      MemoryStrategies:
-      - SemanticMemoryStrategy:
-          Name: !Sub ${EnvironmentName}_agentMemory_Semantic
-          NamespaceTemplates:
-          - "/users/{actorId}/facts"
-      - EpisodicMemoryStrategy:
-          Name: !Sub ${EnvironmentName}_agentMemory_Episodic
-          NamespaceTemplates:
-          - "/episodes/{actorId}/{sessionId}"
-          ReflectionConfiguration:
+      EventExpiryDuration: 3 #Retention period for short-term events in days
+      MemoryStrategies: #For long-term memory
+        - SemanticMemoryStrategy: #Facts from USER messages, like "user prefers Brian May"
+            Name: !Sub ${EnvironmentName}_agentMemory_semantic
             NamespaceTemplates:
-            - "/episodes/{actorId}"
+            - !FindInMap [Constants, Bedrock, MemorySemanticFactsNamespace]
+      #EncryptionKeyArn: stored memory data uses service-managed or AWS-owned/managed keys, not required to specify a customer managed key
+      Tags:
+        #Notice different form of tagging, not key/value pairs, but json objects!
+        Environment: !Sub ${EnvironmentName}
 
   BedrockAgentCoreRuntimeIAMExecutionRole:
     Type: AWS::IAM::Role
@@ -92,6 +102,7 @@ Resources:
             StringEquals:
               aws:SourceAccount: !Sub ${AWS::AccountId}
             ArnLike:
+              #Exactly same name configured inside BedrockAgentCoreRuntime
               aws:SourceArn: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:runtime/${EnvironmentName}_${AgentName}*
           Effect: Allow
           Principal:
@@ -106,33 +117,38 @@ Resources:
               - logs:DescribeLogStreams
               Effect: Allow
               Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
-              Sid: LogGroupAccess
+              Sid: CloudWatchLogGroupAccess
             - Action: logs:DescribeLogGroups
               Effect: Allow
               Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
-              Sid: DescribeLogGroups
+              Sid: CloudWatchDescribeLogGroups
             - Action:
               - logs:CreateLogStream
               - logs:PutLogEvents
               Effect: Allow
               Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*:log-stream:*
-              Sid: LogStreamAccess
+              Sid: CloudWatchLogStreamAccess
+            - Action:
+              - logs:FilterLogEvents
+              - logs:GetLogEvents
+              - logs:PutResourcePolicy
+              Effect: Allow
+              Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+              Sid: CloudWatchLogEvents
             - Action:
               - xray:GetSamplingRules
               - xray:GetSamplingTargets
               - xray:PutTelemetryRecords
               - xray:PutTraceSegments
               Effect: Allow
-              Resource:
-              - "*"
+              Resource: '*'
               Sid: XRayAccess
             - Action: cloudwatch:PutMetricData
               Condition:
                 StringEquals:
                   cloudwatch:namespace: bedrock-agentcore
               Effect: Allow
-              Resource:
-              - "*"
+              Resource: '*'
               Sid: CloudWatchMetrics
             - Action:
               - bedrock-agentcore:GetWorkloadAccessToken
@@ -152,13 +168,6 @@ Resources:
               - !Sub arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*
               - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/*
             - Action:
-              - logs:FilterLogEvents
-              - logs:GetLogEvents
-              - logs:PutResourcePolicy
-              Effect: Allow
-              Resource:
-              - !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
-            - Action:
               - bedrock-agentcore:CreateConfigurationBundle
               - bedrock-agentcore:DeleteConfigurationBundle
               - bedrock-agentcore:GetConfigurationBundle
@@ -167,8 +176,7 @@ Resources:
               - bedrock-agentcore:ListConfigurationBundles
               - bedrock-agentcore:UpdateConfigurationBundle
               Effect: Allow
-              Resource:
-              - !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:configuration-bundle/*
+              Resource: !Sub arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:configuration-bundle/*
             - Action: ecr:GetAuthorizationToken
               Effect: Allow
               Resource: "*"
@@ -192,17 +200,6 @@ Resources:
               Effect: Allow
               Resource: !GetAtt BedrockAgentMemory.MemoryArn
             - Action:
-              - bedrock-agentcore:ListMemoryRecords
-              - bedrock-agentcore:RetrieveMemoryRecords
-              Condition:
-                StringLike:
-                  bedrock-agentcore:namespacePath:
-                  - /users/*/facts
-                  - /episodes/*/*
-              Effect: Allow
-              Resource:
-              - !GetAtt BedrockAgentMemory.MemoryArn
-            - Action:
               - bedrock-agentcore:CreateEvent
               - bedrock-agentcore:DeleteEvent
               - bedrock-agentcore:DeleteMemoryRecord
@@ -213,8 +210,10 @@ Resources:
               - bedrock-agentcore:ListEvents
               - bedrock-agentcore:ListSessions
               Effect: Allow
-              Resource:
-              - !GetAtt BedrockAgentMemory.MemoryArn
+              Resource: !GetAtt BedrockAgentMemory.MemoryArn
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   BedrockAgentCoreRuntime:
     #Automatically creates a DEFAULT endpoint pointing to V1 upon creation, automatically updating to target the latest version when runtime is updated
@@ -223,19 +222,25 @@ Resources:
       - BedrockAgentCoreRuntimeIAMExecutionRole
       - BedrockAgentMemory
     Properties:
-      AgentRuntimeName: !Sub ${EnvironmentName}_${AgentName}
+      AgentRuntimeName: !Sub ${EnvironmentName}_${AgentName} #Exactly same name configured inside BedrockAgentCoreRuntimeIAMExecutionRole
       Description: !Sub AgentCore Runtime for ${EnvironmentName} ${AgentName}
       AgentRuntimeArtifact:
         ContainerConfiguration:
           ContainerUri: !Sub ${ContainerImageUri}
       EnvironmentVariables:
-        MEMORY_AGENTMEMORY_ID: !GetAtt BedrockAgentMemory.MemoryId
-        MEMORY_AGENTMEMORY_ARN: !GetAtt BedrockAgentMemory.MemoryArn
-      LifecycleConfiguration: {}
+        BEDROCK_MODEL_ID: !FindInMap [Constants, Bedrock, FoundationalModelID] #Used within strands agent python code
+        AGENTCORE_MEMORY_ID: !GetAtt BedrockAgentMemory.MemoryId  #Used within strands agent python code
+        OTEL_SERVICE_NAME: !Sub ${EnvironmentName}_${AgentName} #Sets the service name attribute displayed in CloudWatch GenAI Observability dashboards
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300 #5 minutes
+        MaxLifetime: 900 #15 minutes
       NetworkConfiguration:
         NetworkMode: PUBLIC
       ProtocolConfiguration: HTTP
       RoleArn: !GetAtt BedrockAgentCoreRuntimeIAMExecutionRole.Arn
+      Tags:
+        #Notice different form of tagging, not key/value pairs, but json objects!
+        Environment: !Sub ${EnvironmentName}
 
   # BedrockAgentCoreRuntimeEndpoint:
     # Type: AWS::BedrockAgentCore::RuntimeEndpoint
@@ -245,6 +250,9 @@ Resources:
       # Description: !Sub AgentCore Runtime Endpoint for ${EnvironmentName} ${AgentName}
       # Name: !Sub ${EnvironmentName}_${AgentName}
       # AgentRuntimeId: !GetAtt BedrockAgentCoreRuntime.AgentRuntimeId
+      # Tags:
+        # - Key: Environment
+          # Value: !Sub ${EnvironmentName}
   ####################################################################################
 
 #----------------------------------------------------------------------

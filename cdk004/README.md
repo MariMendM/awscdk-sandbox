@@ -2,6 +2,10 @@
 
 # AWS 004: Strands Agent in Bedrock AgentCore Runtime, with CodePipeline for build and deploy
 
+## Key words
+
+**CodePipeline** (Code source from S3 + CodeBuild + Deploy target to CloudFormation) :black_small_square: **S3** (Bucket) :black_small_square: **ECR** :black_small_square: **KMS** (Key) :black_small_square: **Bedrock** (Runtime, Memory, Endpoint, models) :black_small_square: **Sagemaker AI** (Jupiter Notebook) :black_small_square: **IAM** (Roles, Policies) :black_small_square: **Docker** (dockerfile) :black_small_square: **Ollama** (local testing) :black_small_square: **CloudFormation** (Interface, Parameters, Resources, Outputs, Mappings) :black_small_square: **Strands** (Agent, FileSessionManager) :black_small_square: **Python**
+
 ## Content
 
 * [Demo description](#demo-description)
@@ -23,7 +27,7 @@ The main purpose of this demo is to have a Strands Agent built and deployed to A
 
 <p align="center"><img src="documents/architecture-diagram-summary.png" width="60%" height="60%"></p>
 
-The Strands Agent acts as a "Queen music historian assistant", built over the 'Amazon Nova 2 Lite' as foundational model, and powered by datasets and custom tools generated with Gemini over requirements of what the agent should be able to answer. Code is provided in Python.
+The Strands Agent acts as a "Queen music historian assistant", built over the 'Amazon Nova 2 Lite' as foundational model, and powered by datasets and custom tools generated with Gemini over requirements of what the agent should be able to answer. Two version are provided, with and without memory. Code is provided in Python.
 
 > <details><summary>Expand for Agent diagram!</summary><img src="documents/architecture-agent-diagram.png"></details>
 
@@ -59,21 +63,29 @@ The Strands Agent acts as a "Queen music historian assistant", built over the 'A
   * IAM roles
     * 1 AgentCore Runtime role
     * 1 AgentCore Memory role
+  * CloudWatch
+    * 1 LogGroup for the Runtime
   * CloudFormation
-    * Parameters (parameter overrides), Resources, Outputs
+    * Parameters (parameter overrides), Resources, Outputs, Mappings
 * **buildspec.yml**:
   * CodeBuild yaml spec, defining what to run in each of the CodeBuild internal stages
     * pre build: logs in the ECR
     * build: builds the agent's docker image using provided dockerfile
     * post build: tags and pushes the built image, creating the 'imageDetail' file required for the CodePipeline Deploy stage
     * artifacts: exposes the 'imageDetail' and 'cloudformation-agent' (passed forward from the source) as artifacts for CodePipeline's next stage
-* **agentcore/runtime/**:
-  * **dockerfile**: builds the agent's docker image to be stored in ECR
-  * **queen_catalog.csv**: CSV file generated with Gemini, containing Queen's catalogue with information like albums, songs, writers, singers, years and genres, to serve as source information for the agent's Strands tools
-  * **requirements.txt**: python dependencies
-  * **strands_agent_queen_catalog.py**: Strands agent main file
-  * **strands_tools_queen_catalog.py**: class QueenCatalogTools, created with Gemini, providing tools to handle the catalogue of Queen's songs.
-  * **sagemakerai-agent-playground.ipynb**: Jupiter Notebook exported from SageMaker AI, where code was developed/tested before be encapsulated in an BedrockAgentCoreApp for the AgentCore Runtime
+* **agentcore/**
+  * **runtime/**: the version of the Strands Agent _without_ memory
+    * **dockerfile**: builds the agent's docker image to be stored in ECR
+    * **queen_catalog.csv**: CSV file generated with Gemini, containing Queen's catalogue with information like albums, songs, writers, singers, years and genres, to serve as source information for the agent's Strands tools
+    * **requirements.txt**: python dependencies
+    * **strands_main_queen_catalog.py**: Strands agent main file, wrapping the agent in Bedrock app and providing the entry_point for invocations
+    * **strands_agent_queen_catalog.py**: class QueenAgent, coded with some support of Claude AI, providing Agent creation/invocation logic, with some extra logging functions
+    * **strands_tools_queen_catalog.py**: class QueenCatalogTools, created entirely with Gemini, providing tools to handle the catalogue of Queen's songs.
+    * **sagemakerai-agent-playground.ipynb**: Jupiter Notebook exported from SageMaker AI, where code was developed/tested before be encapsulated in an BedrockAgentCoreApp for the AgentCore Runtime
+  * **manual_tests**:
+    * **setup_python_env.sh**: script to create the python environment
+    * **test_requirements.txt**: python dependencies
+    * **test_runtime.py**: python code to be manually executed to test the classes QueenAgent/QueenCatalogTools; this file tests the classes for the agent _without_ memory (no AWS deployment required, only Ollama locally installed); more details [here](agentcore/README.md)
 
 
 ## Preparing the environment
@@ -81,7 +93,17 @@ The Strands Agent acts as a "Queen music historian assistant", built over the 'A
 ### CodePipeline: preparing file with code for source stage
 
 <ins>SOURCE STAGE</ins>: The source code stage from the pipeline will be simplified by using a zip file manually dropped within an S3 Bucket instead of source code repos. This stage has 'PollForSourceChanges' set to true, so each upload of the file in the bucket will automatically trigger the pipeline.
-The file has to be prepared by downloading the content of this GIT repository and zipping it. The name of the file has to be the same value input in the Stack variable 'Filename of zipped code to be uploaded to S3' (default value 'code.zip'). The file has to be manually uploaded into to the artifacts bucket, whose name can be acquired from the outputs in the CloudFormation console, after cloudformation-pipeline.yml execution.
+The source code zipped file has to be prepared with the content of this GIT repository structured like follows:
+
+```
+    code.zip
+    |___ agentcore/
+         |___ COPY HERE THE FILES EITHER FROM agentcore/runtime OR agentcore/runtime_with_memory (the choice defines whether Bedrock AgentCore Memory is used or not; it is always provisioned regardless)
+    |___ buildspec.yml
+    |___ cloudformation-agent.yml
+```
+
+Name it with the same value provided for the Stack variable 'Filename of zipped code to be uploaded to S3' (default value 'code.zip'). Then, manually upload it into to the artifacts bucket, whose name can be acquired from the outputs in the CloudFormation console, after cloudformation-pipeline.yml execution.
 
 <ins>BUILD STAGE</ins>: Accomplished by CodeBuild, this stage creates the docker image for the Strands agent to be hosted in Bedrock AgentCore Runtime, pushing it to the ECR repository. As artifacts, it produces the 'imageDetail.json' file, storing the URI of the pushed container image (ECR URI + tag), also passing forward the file 'cloudformation-agent.yml' from the source. Both files are required by the deploy stage.
 
@@ -105,10 +127,18 @@ Create the stack by uploading the 'cloudformation-pipeline.yml' into CloudFormat
 
 * The SourceCode Stage of the pipeline has 'PollForSourceChanges' set to true, which indicates that the artifacts bucket will be polled for uploads. This is the legacy polling mechanism, being an (not recommended!) alternative approach to what was implemented in cdk003 (EventBridge rule over CloudTrail logs). This polling works by having CodePipeline periodically check if the defined S3 Object Key has been modified (by comparing the object's ETag or last modified timestamp). Being so, it is a bit slower to react to an uploaded file, and it is expected to have a delay when compared to cdk003 strategy.
 
-* The Agent has some scope definitions in its prompt, with instructions to only respond data over the Queen's discography provided by the CSV, but no extensive testing was performed about scope creep and misbehaviour. The agent could be improved by adding Strands and/or Bedrock guardrails, but this was not included in the scope of this demo.
+* IAM roles, although very granular in their policies, are not extensively tested for least-privilege.
+
+* The Agent has some scope definitions in its prompt, with instructions to only respond data over the Queen's discography provided by the CSV and tools, but no extensive testing was performed about scope creep and hallucination. The agent could be improved by adding Strands and/or Bedrock guardrails, but this was not included in the scope of this demo.
+
+* Amazon Bedrock AgentCore Runtime provides compute isolation by dedicating a separate microVM (CPU, memory, and filesystem) to each 'runtimeSessionId', whereas AgentCore Memory provides logical isolation within a shared resource by scoping short-term events to 'actorId/sessionId' and long-term facts to 'actorId'. So fundamentally, the application's architecture and design are responsible for authenticating users and dynamically manage runtimeSessionId/actorId/sessionId and to prevent cross-tenant data leaks. This demo only illustrates logical memory isolation via manual console payloads (actorId/sessionId) and does not enforce Runtime session isolation.
+
+* For the Strands agent implementation, the version with no memory (agentcore/runtime folder) is completely stateless, having each prompt answered with no knowledge of the previous one due to the rebuild of the Agent at every request. This ensures no in-memory history is shared among multiple requests, at the cost of roughly a few hundred extra milliseconds for the rebuilding, acceptable for a demo.
 
 
 ## Testing
+
+Instructions for manual testing of the Strands Agent classes can be found in [Agent's documentation](agentcore/README.md). For the testing in AWS:
 
 * Create a CloudFormation stack for the cloudformation-pipeline.yml
 * After stack gets completed, upload the 'code.zip' file (prepared according to the instructions laid before in this document) into the bucket created for the pipeline's artifacts (name of bucket in the outputs of the stack)
@@ -117,13 +147,20 @@ Create the stack by uploading the 'cloudformation-pipeline.yml' into CloudFormat
   * to test the agent:
     * go to the Bedrock AgentCore Console, Agents menu, and click over the provisioned agent
     * click 'Test Agent'
-    * chose any prompt about Queen discography (suggestions below) and click 'Run'
-    * wait for the answer
-  * to test memory:
-    * type prompts related to questions/answers already provided by the agent (a very obvious prompt would be "what are my questions so far?")
+    * configure payload according to the version of the agent deployed, including any prompt about Queen discography (suggestions below)
+    * click 'Run'
+  * to test short-memory:
+    * use the prompt "Can you tell me the last questions I asked?"
+      * for the 'no memory' agent the answer must be in the lines of "I don't know"
+      * for the 'with memory' agent the answer must be in the lines of "The last questions were..."
+  * to test long-memory:
+    * TODO!
   * to check observability:
     * TODO!
-  NOTE: Logs and observability are turned on for the Agent. (TODO here...) 
+    * Logs and observability are turned on for the Agent. (TODO here...) 
+
+Payload for testing agent _without_memory:
+```{"prompt": "Type prompt here"}```
 
 Prompt suggestions:
  * "List all songs written by John Deacon"
@@ -137,8 +174,11 @@ Prompt suggestions:
 
 ## Cleaning up
 
-* Delete stack created over cloudformation-agent.yml, and then the stack created over cloudformation-pipeline.yml (in this order, otherwise, the role that handles CloudFormation creation/updates will be wiped out and the agent stack will not be removed!);
-* Delete all the ECR images, and then the ECR itself;
+* Delete stack created over cloudformation-agent.yml, and then the stack created over cloudformation-pipeline.yml, in this order. Only start pipeline deletion after to ensure that Agent stack was completely cleaned, otherwise, the CodePipeline role that handles CloudFormation creation/updates will be wiped out and the agent stack will not be removed without lots of manual intervention!
+* Delete the ECR repository;
 * Delete all the S3 artifacts bucket objects, and then the Bucket itself.
+* Delete all CloudWatch Logs resources provisioned outside the stack (like the Bedrock AgentCore Runtime LogGroup, provisioned by the Runtime itself outside CloudFormation reach)
 
 Note: ECR and Bucket are protected by deletion policy 'RetainExceptOnCreate'. If the stack fails during creation, they will get deleted, but both will need manual deletion once used.
+
+Note: All resources created by the stacks have an 'Environment' tag applied with the name specified in the CloudFormation's Input Parameter, having names that also include this same value. AWS Resource Explorer can be used to check for resources that need manual exclusion.

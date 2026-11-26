@@ -13,7 +13,8 @@ phases:
   build:
     commands:
      - echo ... BUILD started at `date`
-     - cd agentcore/runtime/
+     #Folder agentcore contains the files either from the agent's version 'runtime' (no memory) or 'runtime_with_memory' (with short/long memory)
+     - cd agentcore/
      #Builds passing CodeBuild's region as target region for the dockerfile
      - docker build --build-arg AWS_REGION=$AWS_REGION --build-arg AWS_DEFAULT_REGION=$AWS_REGION -t $IMG_NAME .
   post_build:

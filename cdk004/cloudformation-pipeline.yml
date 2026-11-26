@@ -84,6 +84,9 @@ Resources:
           Principal:
             AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:root
           Resource: "*"
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   ECRRepository:
     Type: AWS::ECR::Repository
@@ -99,6 +102,9 @@ Resources:
         ScanOnPush: true
       LifecyclePolicy:
         LifecyclePolicyText: '{"rules":[{"rulePriority":1,"description":"Keep last 5 images","selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":5},"action":{"type":"expire"}}]}'
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
     DeletionPolicy: RetainExceptOnCreate
   ####################################################################################
 
@@ -111,6 +117,9 @@ Resources:
       # BucketName: !Sub ${EnvironmentName}-bucket-artifacts #Comment for auto-generated name
       VersioningConfiguration:
         Status: Enabled #must be enabled to work as artifact for CodePipeline
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
     DeletionPolicy: RetainExceptOnCreate
 
   # CodeBuild for app/container -----------------------------------------------------
@@ -180,6 +189,9 @@ Resources:
                   - !Sub arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/${ECRRepository}
                 Action:
                   - imagebuilder:GetComponent
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   CodeBuild:
     Type: AWS::CodeBuild::Project
@@ -214,6 +226,9 @@ Resources:
         GitCloneDepth: 1
         Type: CODEPIPELINE
       TimeoutInMinutes: 10
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   # Role assumed by CloudFormation during the stack deployment at Deploy Stage ------
   CodePipelineDeployStageIAMRole:
@@ -243,6 +258,7 @@ Resources:
                   - iam:DeleteRole
                   - iam:GetRole
                   - iam:PassRole
+                  - iam:TagRole
                   - iam:PutRolePolicy
                   - iam:DeleteRolePolicy
                   - iam:AttachRolePolicy
@@ -250,6 +266,9 @@ Resources:
                   - iam:CreateServiceLinkedRole
                 Resource:
                   - '*'
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   # CodePipeline for app/container --------------------------------------------------
   CodePipelineIAMRole:
@@ -309,6 +328,8 @@ Resources:
                   - cloudformation:ExecuteChangeSet
                   - cloudformation:DescribeChangeSet
                   - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeStackEvents 
+                  - cloudformation:DeleteStack
                 Resource:
                   #${EnvironmentName}-bedrockagent-stack: exact same name configured in CodePipeline
                   - !Sub arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${EnvironmentName}-bedrockagent-stack/* 
@@ -317,6 +338,9 @@ Resources:
                   - iam:PassRole
                 Resource:
                   - !GetAtt CodePipelineDeployStageIAMRole.Arn
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
 
   CodePipeline:
     Type: AWS::CodePipeline::Pipeline
@@ -372,7 +396,7 @@ Resources:
                 Provider: CloudFormation
                 Version: 1
               Configuration:
-                ActionMode: CREATE_UPDATE
+                ActionMode: REPLACE_ON_FAILURE #It is a demo, no problem deleting it in case of failure!
                 StackName: !Sub ${EnvironmentName}-bedrockagent-stack #Exact same name configured in CodePipelineIAMRole
                 TemplatePath: CodeBuildArtifacts::cloudformation-agent.yml #Exact same name as provided in GIT (and buildspec)
                 Capabilities: CAPABILITY_NAMED_IAM
@@ -388,6 +412,9 @@ Resources:
                     "ECRRepositoryEncryptionKeyArn": "${ECRRepositoryEncryptionKey.Arn}",
                     "ECRRepositoryArn": "${ECRRepository.Arn}"
                   }
+      Tags:
+        - Key: Environment
+          Value: !Sub ${EnvironmentName}
   ####################################################################################
 
 #----------------------------------------------------------------------

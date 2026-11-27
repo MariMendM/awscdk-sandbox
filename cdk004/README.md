@@ -132,6 +132,8 @@ Create the stack by uploading the 'cloudformation-pipeline.yml' into CloudFormat
 
 * IAM roles, although very granular in their policies, are not extensively tested for least-privilege.
 
+* ECR is configured with a Lifecycle Policy to keep only the last 5 images at the repository, but only images that have not been pulled for a period of time are eligible for expiration. ECR's recently-pulled protection window is not publicly documented with a fixed duration, but because of its existence, the repository will sometimes have more than 5 images.
+
 * The Agent has some scope definitions in its prompt, with instructions to only respond data over the Queen's discography provided by the CSV and tools, but no extensive testing was performed about scope creep and hallucination. The agent could be improved by adding Strands and/or Bedrock guardrails, but this was not included in the scope of this demo.
 
 * Amazon Bedrock AgentCore Runtime provides compute isolation by dedicating a separate microVM (CPU, memory, and filesystem) to each 'runtimeSessionId', whereas AgentCore Memory provides logical isolation within a shared resource by scoping short-term events to 'actorId/sessionId' and long-term facts to 'actorId'. So fundamentally, the application's architecture and design are responsible for authenticating users and dynamically manage runtimeSessionId/actorId/sessionId and to prevent cross-tenant data leaks. This demo only illustrates logical memory isolation via manual console payloads (actorId/sessionId) and does not enforce Runtime session isolation.

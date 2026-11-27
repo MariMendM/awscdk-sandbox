@@ -1,0 +1,44 @@
+
+#Region as argument at build time, falling back to us-east-1 if not provided
+#  Used by Strands and OpenTelemetry for they botot3 operations
+#  For Bedrock AgentCore Runtime, they serve as safe fallback once it automatically injects those variables matching the deployment region
+ARG AWS_REGION=us-east-1
+ARG AWS_DEFAULT_REGION=us-east-1
+
+#Official minimal Debian (bookworm-slim) image with Python 3.12 and uv
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+
+WORKDIR /app
+
+#Configure UV to install packages directly into the container's global Python environment (skipping virtual envs) and pre-compile files to speed up application startup
+ENV UV_SYSTEM_PYTHON=1 UV_COMPILE_BYTECODE=1
+
+#Install from requirements file
+COPY requirements.txt requirements.txt
+RUN uv pip install -r requirements.txt
+
+#Install the distro for OpenTelemetry so the agent can automatically capture traces/metrics for tools like CloudWatch
+#ENV var keeps the deprecated opentelemetry-sdk handler inactive
+ENV OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=0
+RUN uv pip install aws-opentelemetry-distro>=0.10.1 opentelemetry-instrumentation-logging
+
+#Tell AgentCore Runtime to send produced spans from telemetry to the shared aws/spans log group (from where GenAI Observability dashboard reads from)
+#Works if CloudWatch "transaction search" is enabled for the account; otherwise, the span will land at agent's LogGroup (same effect that 1 for the var)
+ENV UNIFIED_TRACES_DESTINATION_ENABLED=0
+
+#Signal that this is running in Docker for host binding logic
+ENV DOCKER_CONTAINER=1
+
+#Create non-root user for AgentCore Bedrock as security best practice
+RUN useradd -m -u 1000 agentcore_usr
+USER agentcore_usr
+
+#8080: used for agent invocations (POST /invocations) and health checks (GET /ping)
+EXPOSE 8080
+#8000: used because the container is acting as a MCP server (POST /mcp) to expose tools
+EXPOSE 8000
+
+COPY . .
+
+#Launch Python agent code wrapped inside opentelemetry-instrument (enable telemetry tracing without requiring manual instrumentation code)
+CMD ["opentelemetry-instrument", "python", "-m", "strands_main_queen_catalog"]

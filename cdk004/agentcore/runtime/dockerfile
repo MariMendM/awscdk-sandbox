@@ -22,20 +22,23 @@ RUN uv pip install -r requirements.txt
 ENV OTEL_PYTHON_LOGGING_AUTO_INSTRUMENTATION_ENABLED=0
 RUN uv pip install aws-opentelemetry-distro>=0.10.1 opentelemetry-instrumentation-logging
 
-# Signal that this is running in Docker for host binding logic
+#Tell AgentCore Runtime to send produced spans from telemetry to the shared aws/spans log group (from where GenAI Observability dashboard reads from)
+#Works if CloudWatch "transaction search" is enabled for the account; otherwise, the span will land at agent's LogGroup (same effect that 1 for the var)
+ENV UNIFIED_TRACES_DESTINATION_ENABLED=0
+
+#Signal that this is running in Docker for host binding logic
 ENV DOCKER_CONTAINER=1
 
-# Create non-root user for AgentCore Bedrock as security best practice
+#Create non-root user for AgentCore Bedrock as security best practice
 RUN useradd -m -u 1000 agentcore_usr
 USER agentcore_usr
 
-# 8080: used for agent invocations (POST /invocations) and health checks (GET /ping)
+#8080: used for agent invocations (POST /invocations) and health checks (GET /ping)
 EXPOSE 8080
-# 8000: used because the container is acting as a MCP server (POST /mcp) to expose tools
+#8000: used because the container is acting as a MCP server (POST /mcp) to expose tools
 EXPOSE 8000
 
 COPY . .
 
-# Use the full module path
-# Launch Python agent code wrapped inside opentelemetry-instrument (enable telemetry tracing without requiring manual instrumentation code)
+#Launch Python agent code wrapped inside opentelemetry-instrument (enable telemetry tracing without requiring manual instrumentation code)
 CMD ["opentelemetry-instrument", "python", "-m", "strands_main_queen_catalog"]

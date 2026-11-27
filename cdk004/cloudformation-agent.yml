@@ -192,11 +192,11 @@ Resources:
             - Action:
               - bedrock-agentcore:ListMemoryRecords
               - bedrock-agentcore:RetrieveMemoryRecords
-              Condition:
-                StringLike:
-                  bedrock-agentcore:namespace:
-                  - /users/*/facts
-                  - /episodes/*/*
+              #This condition did not work, nd data-plane calls from Bedrock are not logged at CloudTrail to check reasons; removing for now
+              # Condition:
+                # StringLike:
+                  # bedrock-agentcore:namespace:
+                  # - /users/*/facts
               Effect: Allow
               Resource: !GetAtt BedrockAgentMemory.MemoryArn
             - Action:

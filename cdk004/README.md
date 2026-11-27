@@ -31,6 +31,8 @@ The Strands Agent acts as a "Queen music historian assistant", built over the 'A
 
 > <details><summary>Expand for Agent diagram!</summary><img src="documents/architecture-agent-diagram.png"></details>
 
+About the agent usage: it is configured to only respond about Queen's discography using the tools provided with the CSV dataset. Also, a cap of 4096 tokens was defined as default for the Agent class, which right now is not connected to any parameter configuration
+ 
 :bangbang: Attention: This demo have costs, although not significant ones if running for just a couple of hours.
 
 
@@ -99,7 +101,7 @@ The source code zipped file has to be prepared with the content of this GIT repo
 ```
     code.zip
     |___ agentcore/
-         |___ COPY HERE THE FILES EITHER FROM agentcore/runtime OR agentcore/runtime_with_memory (the choice defines whether Bedrock AgentCore Memory is used or not; it is always provisioned regardless)
+         |___ COPY HERE THE FILES EITHER FROM 'agentcore/runtime' OR 'agentcore/runtime_with_memory' (the choice of the files defines whether Bedrock AgentCore Memory is used or not; it is always provisioned regardless)
     |___ buildspec.yml
     |___ cloudformation-agent.yml
 ```
@@ -136,6 +138,11 @@ Create the stack by uploading the 'cloudformation-pipeline.yml' into CloudFormat
 
 * For the Strands agent implementation, the version with no memory (agentcore/runtime folder) is completely stateless, having each prompt answered with no knowledge of the previous one due to the rebuild of the Agent at every request. This ensures no in-memory history is shared among multiple requests, at the cost of roughly a few hundred extra milliseconds for the rebuilding, acceptable for a demo.
 
+* The agent container image is instrumented with OpenTelemetry. AgentCore Runtime agents use per-agent span delivery by default, with telemetry spans landing at agent-specific Log Group stream 'spans' instead of the shared 'aws/spans' Log Group from where its GenAI Observability dashboard reads from. To change the behaviour, the container has to configure the variable UNIFIED_TRACES_DESTINATION_ENABLED, telling Bedrock AgentCore Runtime to route the spans to the right shared centralized Log Group. This variable only has effect if the CloudWatch "transaction search" (panel settings, X-ray) is enabled, otherwise the spans will be routed to the agent-specific Log Group anyways.
+
+* The agent container is instrumented with OpenTelemetry. By default, AgentCore Runtime sends the agent's telemetry spans to an agent-specific CloudWatch log group ('spans' log stream under Runtime's Log Group) instead of the shared 'aws/spans' group used by the GenAI Observability dashboard. In order to use the centralized dashboard, the container changes default's Bedrock Runtime routing behaviour by setting UNIFIED_TRACES_DESTINATION_ENABLED=0.
+  * Set UNIFIED_TRACES_DESTINATION_ENABLED=0 in the container only have effect when Transaction Search in CloudWatch X-Ray settings is enabled for the account. If disabled, the default behaviour takes place.
+
 
 ## Testing
 
@@ -149,33 +156,57 @@ Instructions for manual testing of the Strands Agent classes can be found in [Ag
     * go to the Bedrock AgentCore Console, Agents menu, and click over the provisioned agent
     * click 'Test Agent'
     * configure payload according to the version of the agent deployed, including any prompt about Queen discography (suggestions below)
+      * payload for agent <ins>without</ins> memory:
+        ```{"prompt": "Type prompt here"}```
+      * payload for agent <ins>with</ins> memory:
+        ```{"prompt": "Type prompt here", "sessionAttributes": {"actor_id": "user-123", "session_id": "s-00001111222233334444555566667777"} }```
     * click 'Run'
-  * to test short-memory:
-    * use the prompt "Can you tell me the last questions I asked?"
-      * for the 'no memory' agent the answer must be in the lines of "I don't know"
-      * for the 'with memory' agent the answer must be in the lines of "The last questions were..."
-  * to test long-memory:
-    * TODO!
-  * to check observability:
-    * TODO!
-    * Logs and observability are turned on for the Agent. (TODO here...) 
-
-Payload for testing agent <ins>without</ins> memory:
-```{"prompt": "Type prompt here"}```
-
-Payload for testing agent <ins>with</ins> memory:
-```{"prompt": "Type prompt here", "sessionArguments": {"actor_id": "user-123", "session_id": "s-00001111222233334444555566667777"} }```
-TODO! CHECK!
 
 Prompt suggestions:
- * "List all songs written by John Deacon"
- * "Find all Hard Rock tracks from 1974 where Freddie Mercury is the singer"
- * "What are the most predominant Queen genres?"
- * "Show me all ballads released between 1974 and 1977"
- * "Who wrote the most songs in the catalogue in the 80's?"
- * "Find all songs sung by Brian May"
- * "List all singers that are not members of the band"
-TODO! Change display, maybe code? maybe indentation?
+> "List all songs written by John Deacon" \
+> "Find all Hard Rock tracks from 1974 where Freddie Mercury is the singer" \
+> "What are the most predominant Queen genres?" \
+> "Show me all ballads released between 1974 and 1977" \
+> "Who wrote the most songs in the catalogue in the 80's?" \
+> "Find all songs sung by Brian May" \
+> "List all singers that are not members of the band" \
+
+To test short-memory:
+* TEST1) Retrieval of memory
+  * with actor_id "actor1" and session_id "session1111-for-actor1" in payload:
+    * run the prompt "Tell me how many songs each band member wrote"
+    * run the prompt "Can you tell me the last questions I asked?"
+    * what is expected:
+      * for the 'no memory' agent the answer must be in the lines of "I don't know"
+      * for the 'with memory' agent the answer must be in the lines of "The last questions were..."
+* TEST1) Memory isolation (per session)
+  * with actor_id "actor1" and session_id "session2222-for-actor1" in payload:
+    * run the prompt "Can you tell me the last questions I asked?"
+    * what is expected:
+      * for the 'no memory' agent the answer must be in the lines of "I don't know"
+      * for the 'with memory' agent the answer must be in the lines of "I don't know" (short memory doesn't have anything to retrieve for this session)
+
+To test long-memory:
+* TEST1) Retrieval of memory
+  * with actor_id "actor1" and session_id "session1111-for-actor1" in payload:
+    * run the prompt "My favourite member is Brian, can you tell me all songs written by him?"
+    * run the prompt "List the songs written by my favourite band member", but changing session_id to "session2222-for-actor1" before running
+    * what is expected:
+      * for the 'no memory' agent the answer must be in the lines of "I don't know your favourite band member"
+      * for the 'with memory' agent the answer must be in the lines of "Brian..."
+* TEST2) Memory isolation (per actor)
+  * after TEST1, with actor_id "actor2" and any session_id
+    * run the prompt "List the songs written by my favourite band member"
+    * what is expected:
+      * for the 'no memory' agent the answer must be in the lines of "I don't know your favourite band member"
+      * for the 'with memory' agent the answer must be in the lines of "I don't know your favourite band member" (this fact is only known for actor1)
+
+To check observability:
+    * The agent is instrumented with OpenTelemetry in the container, but can only be checked in CloudWatch's GenAI Observability panel if enabling "transaction search" for the account (incurring in extra cost).
+      <p align="center"><img src="documents/img-cloudwatch-spans-genai.png" width="40%" height="40%"></p>
+    *In case it is not enabled, the span generated can be seen at the LogStream named "spans" under the Bedrock Runtime LogGroup in CloudWatch.
+      <p align="center"><img src="documents/img-cloudwatch-spans-logstream.png" width="40%" height="40%"></p>
+
 
 ## Cleaning up
 

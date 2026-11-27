@@ -85,6 +85,7 @@ About the agent usage: it is configured to only respond about Queen's discograph
     * **strands_agent_queen_catalog.py**: class QueenAgent, coded with some support of Claude AI, providing Agent creation/invocation logic, with some extra logging functions
     * **strands_tools_queen_catalog.py**: class QueenCatalogTools, created entirely with Gemini, providing tools to handle the catalogue of Queen's songs.
     * **sagemakerai-agent-playground.ipynb**: Jupiter Notebook exported from SageMaker AI, where code was developed/tested before be encapsulated in an BedrockAgentCoreApp for the AgentCore Runtime
+  * **runtime_with_memory/**: the version of the Strands Agent <ins>with</ins> memory; same file structure
   * **manual_tests**:
     * **setup_python_env.sh**: script to create the python environment
     * **test_requirements.txt**: python dependencies

@@ -47,19 +47,19 @@ See [Wiki](https://github.com/MariMendM/awscdk-sandbox/wiki) for more content an
 
 <p align="center"><img src="cdk003/documents/archict-diagram-summary.png" width="60%" height="60%"></p>
 
-**Services:** CodePipeline (Code source from S3 + CodeBuild + Deploy target to ECS) :black_small_square: S3 (Bucket, PolicyBucket) :black_small_square: ECR :black_small_square: ECS (Cluster, Service, Task Definition) :black_small_square: ELB (Application Balancer, Listener, Target Group) :black_small_square: EventBridge (Rule) :black_small_square: CloudTrail (Trail) :black_small_square: VPC (Subnets, Route Tables, NACLs, SGs, Internet Gateway, NAT Gateway) :black_small_square: IAM (Roles, Policies) :black_small_square: Docker (dockerfile) :black_small_square: CloudFormation (Interface, Parameters, Resources, Outputs, Conditions, Transforms)
+**Services:** CodePipeline (S3 Source Action + CodeBuild + ECS Deploy Action) :black_small_square: S3 (Bucket, PolicyBucket) :black_small_square: ECR :black_small_square: ECS (Cluster, Service, Task Definition) :black_small_square: ELB (Application Balancer, Listener, Target Group) :black_small_square: EventBridge (Rule) :black_small_square: CloudTrail (Trail) :black_small_square: VPC (Subnets, Route Tables, NACLs, SGs, Internet Gateway, NAT Gateway) :black_small_square: IAM (Roles, Policies) :black_small_square: Docker (dockerfile) :black_small_square: CloudFormation (Interface, Parameters, Resources, Outputs, Conditions, Transforms)
 
 **Constructs:** No CDK for this demo
 
 ---
 
 ## CDK004
-[![Generic badge](https://img.shields.io/badge/Status-InWork-lavender.svg)](https://shields.io/)
+[![Generic badge](https://img.shields.io/badge/Status-Finished-green.svg)](https://shields.io/)
 
-**Purpose:** Provisions an AWS CodePipeline that builds a Docker image for a python Strands Agent, pushes it to a KMS-encrypted ECR repository, and deploys it to Amazon Bedrock AgentCore Runtime via CloudFormation (documentation [here](cdk004/README.md)). Hosted on AgentCore Runtime, the agent acts as a "Queen music historian assistant" powered by datasets and python custom tools generated with Gemini. Two versions for the agent are provided, one with no memory, and one backed by AgentCore Memory for short/long memories. Testing scripts for local manual testing are also included, backed by Ollama models and Strands FileSessionManager simulating AWS Bedrock resources.
+**Purpose:** Provisions an AWS CodePipeline that builds a Docker image for a python Strands Agent, pushes it to a KMS-encrypted ECR repository, and deploys it to Amazon Bedrock AgentCore Runtime via CloudFormation (documentation [here](cdk004/README.md)). Hosted on AgentCore Runtime, the agent acts as a "Queen Discography Catalogue Assistant" powered by datasets and python custom tools generated with Gemini. Two versions for the agent are provided, one with no memory, and one backed by AgentCore Memory for short/long-term memories. Testing scripts for local manual testing are also included, backed by Ollama models and Strands FileSessionManager simulating AWS Bedrock Memory resources.
 
 <p align="center"><img src="cdk004/documents/architecture-diagram-summary.png" width="60%" height="60%"></p>
 
-**Services:** CodePipeline (Code source from S3 + CodeBuild + Deploy target to CloudFormation) :black_small_square: S3 (Bucket) :black_small_square: ECR :black_small_square: KMS (Key) :black_small_square: Bedrock (Runtime, Memory, Endpoint) :black_small_square: Sagemaker AI (Jupiter Notebook) :black_small_square: IAM (Roles, Policies) :black_small_square: Docker (dockerfile) :black_small_square: Ollama (local testing) :black_small_square: CloudFormation (Interface, Parameters, Resources, Outputs, Mappings)
+**Services:** CodePipeline (S3 Source Action + CodeBuild + CloudFormation Deploy Action) :black_small_square: S3 (Bucket) :black_small_square: ECR (Repo, Lifecycle) :black_small_square: KMS (Key) :black_small_square: Bedrock (Runtime, Memory, Endpoint) :black_small_square: Sagemaker AI (Jupiter Notebook) :black_small_square: IAM (Roles, Policies) :black_small_square: Docker (dockerfile) :black_small_square: Ollama (local testing) :black_small_square: CloudFormation (Interface, Parameters, Resources, Outputs, Mappings)
 
 **Constructs:** No CDK for this demo
